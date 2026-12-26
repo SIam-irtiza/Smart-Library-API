@@ -1,6 +1,5 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { JwtModule } from '@nestjs/jwt';
 
 import { BorrowsController } from './borrows.controller';
 import { BorrowsService } from './borrows.service';
@@ -17,9 +16,6 @@ import { User } from '../users/user.entity';
       User,
     ]),
 
-    JwtModule.register({
-      secret: 'mysecretkey',
-    }),
   ],
 
   controllers: [BorrowsController],
