@@ -16,16 +16,14 @@ export class JwtAuthGuard implements CanActivate {
 
     const authHeader = request.headers.authorization;
 
-    if (!authHeader) {
+    if (!authHeader || !authHeader.startsWith('Bearer ')) {
       throw new UnauthorizedException('Token not found');
     }
 
     const token = authHeader.split(' ')[1];
 
     try {
-      const decoded = await this.jwtService.verifyAsync(token, {
-        secret: 'mysecretkey',
-      });
+      const decoded = await this.jwtService.verifyAsync(token);
 
       request.user = decoded;
     } catch (error) {

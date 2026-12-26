@@ -1,5 +1,7 @@
 import {
   Injectable,
+  ConflictException,
+  BadRequestException,
   UnauthorizedException,
 } from '@nestjs/common';
 
@@ -24,7 +26,12 @@ export class AuthService {
   ) {}
 
   async register(registerDto: RegisterDto) {
-    const { fullName, email, password, role } = registerDto;
+    const { fullName, password } = registerDto;
+    const email = registerDto.email.trim().toLowerCase();
+    if (Buffer.byteLength(password, 'utf8') > 72) throw new BadRequestException('Password is too long');
+    if (await this.userRepository.findOne({ where: { email } })) {
+      throw new ConflictException('Email is already registered');
+    }
 
     const hashedPassword = await bcrypt.hash(password, 10);
 
@@ -32,7 +39,7 @@ export class AuthService {
       fullName,
       email,
       password: hashedPassword,
-      role,
+      role: 'member',
     });
 
     await this.userRepository.save(user);
@@ -46,14 +53,15 @@ return {
   }
 
   async login(loginDto: LoginDto) {
-    const { email, password } = loginDto;
+    const { password } = loginDto;
+    const email = loginDto.email.trim().toLowerCase();
 
     const user = await this.userRepository.findOne({
       where: { email },
     });
 
     if (!user) {
-      throw new UnauthorizedException('Invalid email');
+      throw new UnauthorizedException('Invalid email or password');
     }
 
     const isPasswordMatched = await bcrypt.compare(
@@ -62,7 +70,7 @@ return {
     );
 
     if (!isPasswordMatched) {
-      throw new UnauthorizedException('Invalid password');
+      throw new UnauthorizedException('Invalid email or password');
     }
 
     const payload = {
