@@ -93,7 +93,7 @@ export default function RegisterPage() {
             fullName: fullName,
             email,
             password,
-            role: "USER",
+            role: "member",
           }
         );
 
