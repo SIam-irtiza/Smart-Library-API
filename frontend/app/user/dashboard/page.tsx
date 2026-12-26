@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import API_BASE_URL from "../../config/api";
 
 import { useRouter } from "next/navigation";
 
@@ -32,8 +33,7 @@ export default function UserDashboard() {
       JSON.parse(user);
 
     if (
-      parsedUser.role !== "USER" &&
-      parsedUser.role !== "user"
+      !["USER", "user", "member"].includes(parsedUser.role)
     ) {
 
       router.push("/login");
@@ -41,14 +41,62 @@ export default function UserDashboard() {
 
   }, []);
 
-  const [activePage, setActivePage] =
-    useState("dashboard");
+  const [activePage, setActivePage] = useState("dashboard");
+  const [profile, setProfile] = useState<{ fullName: string; email: string } | null>(null);
+  const [books, setBooks] = useState<{ id: number; title: string; author: string; quantity: number }[]>([]);
+  const [borrows, setBorrows] = useState<{ bookId: number; bookName: string; quantity: number; borrowDate: string }[]>([]);
+  const [status, setStatus] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  async function loadLibrary() {
+    const token = localStorage.getItem("token");
+    if (!token) return;
+    try {
+      const headers = { Authorization: 'Bearer ' + token };
+      const [bookRes, borrowRes] = await Promise.all([
+        fetch(API_BASE_URL + "/books"),
+        fetch(API_BASE_URL + "/borrows/my", { headers }),
+      ]);
+      if (!bookRes.ok || !borrowRes.ok) throw new Error("Library could not be loaded");
+      setBooks(await bookRes.json());
+      setBorrows(await borrowRes.json());
+    } catch {
+      setStatus("Could not load the library. Please refresh or sign in again.");
+    }
+  }
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem("user");
+      if (raw) setProfile(JSON.parse(raw));
+      void loadLibrary();
+    } catch {
+      router.push("/login");
+    }
+  }, []);
+
+  async function borrowBook(id: number) {
+    const token = localStorage.getItem("token");
+    if (!token || busy) return;
+    setBusy(true);
+    try {
+      const res = await fetch(API_BASE_URL + "/borrows", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: 'Bearer ' + token },
+        body: JSON.stringify({ bookId: id }),
+      });
+      const data = await res.json();
+      setStatus(res.ok ? (data.message || "Request processed") : "Unable to borrow this book.");
+      await loadLibrary();
+    } catch {
+      setStatus("Unable to connect to the borrowing service.");
+    } finally { setBusy(false); }
+  }
 
   return (
-    <div className="min-h-screen bg-[#0B1120] text-white flex">
+    <div className="min-h-screen bg-[#0B1120] text-white flex flex-col md:flex-row">
 
       {/* Sidebar */}
-      <aside className="w-72 bg-[#111827] border-r border-white/10 p-6 flex flex-col justify-between">
+      <aside className="w-full md:w-72 bg-[#111827] border-r border-white/10 p-6 flex flex-col justify-between">
 
         <div>
 
@@ -172,10 +220,10 @@ export default function UserDashboard() {
       </aside>
 
       {/* Main Content */}
-      <main className="flex-1 p-10">
+      <main className="flex-1 min-w-0 p-5 md:p-10">
 
         {/* Header */}
-        <div className="flex justify-between items-center mb-10">
+        <div className="flex flex-wrap gap-5 justify-between items-center mb-10">
 
           <div>
 
@@ -201,11 +249,11 @@ export default function UserDashboard() {
             <div>
 
               <h2 className="font-bold text-lg">
-                User
+                {profile?.fullName || "Member"}
               </h2>
 
               <p className="text-zinc-400 text-sm">
-                user@gmail.com
+                {profile?.email || ""}
               </p>
 
             </div>
@@ -214,6 +262,26 @@ export default function UserDashboard() {
 
         </div>
 
+        {status && <p role="status" className="mb-5 text-sm text-blue-200">{status}</p>}
+        {activePage === "dashboard" && (
+          <div className="grid gap-4 sm:grid-cols-2">
+            <button onClick={() => setActivePage("books")} className="rounded-2xl border border-white/10 bg-white/5 p-6 text-left">
+              <p className="text-zinc-400">Books in catalog</p><p className="mt-2 text-4xl font-bold">{books.length}</p>
+            </button>
+            <button onClick={() => setActivePage("borrowed")} className="rounded-2xl border border-white/10 bg-white/5 p-6 text-left">
+              <p className="text-zinc-400">My borrowed books</p><p className="mt-2 text-4xl font-bold">{borrows.length}</p>
+            </button>
+          </div>
+        )}
+        {activePage === "profile" && <section className="rounded-2xl border border-white/10 bg-white/5 p-6"><h2 className="text-2xl font-semibold">My profile</h2><p className="mt-4">{profile?.fullName}</p><p className="text-zinc-400">{profile?.email}</p></section>}
+        {activePage === "books" && <section><h2 className="text-2xl font-semibold mb-4">Book catalog</h2><div className="grid gap-4 lg:grid-cols-2">
+          {books.map(book => <article key={book.id} className="rounded-2xl border border-white/10 bg-white/5 p-5"><h3 className="font-semibold text-lg">{book.title}</h3><p className="text-zinc-400">{book.author}</p><p className="my-3 text-sm">{book.quantity} available</p><button disabled={busy || book.quantity <= 0} onClick={() => borrowBook(book.id)} className="rounded-xl bg-blue-600 disabled:opacity-40 px-4 py-2">Borrow book</button></article>)}
+          {!books.length && <p className="text-zinc-400">No books are available yet.</p>}
+        </div></section>}
+        {activePage === "borrowed" && <section><h2 className="text-2xl font-semibold mb-4">My borrowed books</h2><div className="grid gap-3">
+          {borrows.map((item, index) => <article key={item.bookId + "-" + index} className="rounded-2xl border border-white/10 bg-white/5 p-5"><p className="font-semibold">{item.bookName || "Book"}</p><p className="text-zinc-400 text-sm">Quantity: {item.quantity} · {new Date(item.borrowDate).toLocaleDateString()}</p></article>)}
+          {!borrows.length && <p className="text-zinc-400">You have not borrowed any books yet.</p>}
+        </div></section>}
       </main>
 
     </div>
