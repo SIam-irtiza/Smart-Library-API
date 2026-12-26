@@ -85,7 +85,6 @@ export default function LoginPage() {
             }
           );
 
-        console.log(response.data);
 
         // Save Token
         localStorage.setItem(
